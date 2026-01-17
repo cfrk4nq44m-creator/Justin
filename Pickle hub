@@ -1,0 +1,162 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+
+local player = Players.LocalPlayer
+
+-- // Logic Variables \\ --
+local desyncActive, speedActive, noAnimActive, pbActive = false, false, false, false
+local heartbeatConnection, pbLoop1, pbLoop2 = nil, nil, nil
+
+-- // FFlags Logic \\ --
+local FFlags = { GameNetPVHeaderRotationalVelocityZeroCutoffExponent = -5000, LargeReplicatorWrite5 = true, LargeReplicatorEnabled9 = true, AngularVelociryLimit = 360, TimestepArbiterVelocityCriteriaThresholdTwoDt = 2147483646, S2PhysicsSenderRate = 15000, DisableDPIScale = true, MaxDataPacketPerSend = 2147483647, PhysicsSenderMaxBandwidthBps = 20000, TimestepArbiterHumanoidLinearVelThreshold = 21, MaxMissedWorldStepsRemembered = -2147483648, PlayerHumanoidPropertyUpdateRestrict = true, SimDefaultHumanoidTimestepMultiplier = 0, StreamJobNOUVolumeLengthCap = 2147483647, DebugSendDistInSteps = -2147483648, GameNetDontSendRedundantNumTimes = 1, CheckPVLinearVelocityIntegrateVsDeltaPositionThresholdPercent = 1, CheckPVDifferencesForInterpolationMinVelThresholdStudsPerSecHundredth = 1, LargeReplicatorSerializeRead3 = true, ReplicationFocusNouExtentsSizeCutoffForPauseStuds = 2147483647, CheckPVCachedVelThresholdPercent = 10, CheckPVDifferencesForInterpolationMinRotVelThresholdRadsPerSecHundredth = 1, GameNetDontSendRedundantDeltaPositionMillionth = 1, InterpolationFrameVelocityThresholdMillionth = 5, StreamJobNOUVolumeCap = 2147483647, InterpolationFrameRotVelocityThresholdMillionth = 5, CheckPVCachedRotVelThresholdPercent = 10, WorldStepMax = 30, InterpolationFramePositionThresholdMillionth = 5, TimestepArbiterHumanoidTurningVelThreshold = 1, SimOwnedNOUCountThresholdMillionth = 2147483647, GameNetPVHeaderLinearVelocityZeroCutoffExponent = -5000, NextGenReplicatorEnabledWrite4 = true, TimestepArbiterOmegaThou = 1073741823, MaxAcceptableUpdateDelay = 1, LargeReplicatorSerializeWrite4 = true }
+local defaultFFlags = { GameNetPVHeaderRotationalVelocityZeroCutoffExponent = 8, LargeReplicatorWrite5 = false, LargeReplicatorEnabled9 = false, AngularVelociryLimit = 180, TimestepArbiterVelocityCriteriaThresholdTwoDt = 100, S2PhysicsSenderRate = 60, DisableDPIScale = false, MaxDataPacketPerSend = 1024, PhysicsSenderMaxBandwidthBps = 10000, TimestepArbiterHumanoidLinearVelThreshold = 10, MaxMissedWorldStepsRemembered = 10, PlayerHumanoidPropertyUpdateRestrict = false, SimDefaultHumanoidTimestepMultiplier = 1, StreamJobNOUVolumeLengthCap = 1000, DebugSendDistInSteps = 10, GameNetDontSendRedundantNumTimes = 10, CheckPVLinearVelocityIntegrateVsDeltaPositionThresholdPercent = 50, CheckPVDifferencesForInterpolationMinVelThresholdStudsPerSecHundredth = 100, LargeReplicatorSerializeRead3 = false, ReplicationFocusNouExtentsSizeCutoffForPauseStuds = 100, CheckPVCachedVelThresholdPercent = 50, CheckPVDifferencesForInterpolationMinRotVelThresholdRadsPerSecHundredth = 100, GameNetDontSendRedundantDeltaPositionMillionth = 100, InterpolationFrameVelocityThresholdMillionth = 100, StreamJobNOUVolumeCap = 1000, InterpolationFrameRotVelocityThresholdMillionth = 100, CheckPVCachedRotVelThresholdPercent = 50, WorldStepMax = 60, InterpolationFramePositionThresholdMillionth = 100, TimestepArbiterHumanoidTurningVelThreshold = 10, SimOwnedNOUCountThresholdMillionth = 1000, GameNetPVHeaderLinearVelocityZeroCutoffExponent = 8, NextGenReplicatorEnabledWrite4 = false, TimestepArbiterOmegaThou = 1000, MaxAcceptableUpdateDelay = 10, LargeReplicatorSerializeWrite4 = false }
+
+-- // UI SETUP \\ --
+local screenGui = Instance.new("ScreenGui", game:GetService("CoreGui"))
+screenGui.Name = "PickleHub_Reverted"
+
+-- Top Bar
+local topBar = Instance.new("Frame", screenGui)
+topBar.Size = UDim2.new(0, 260, 0, 26); topBar.Position = UDim2.new(0.5, -130, 0, 10)
+topBar.BackgroundColor3 = Color3.fromRGB(12, 18, 12); topBar.BackgroundTransparency = 0.2
+Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 6)
+Instance.new("UIStroke", topBar).Color = Color3.fromRGB(70, 200, 70)
+
+local statsLabel = Instance.new("TextLabel", topBar)
+statsLabel.Size = UDim2.new(1, 0, 1, 0); statsLabel.BackgroundTransparency = 1; statsLabel.TextColor3 = Color3.fromRGB(200, 255, 200); statsLabel.Font = Enum.Font.GothamBold; statsLabel.TextSize = 11; statsLabel.Text = "PICKLE HUB | FPS: -- | PING: --"
+
+-- Main Menu
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 150, 0, 260); mainFrame.Position = UDim2.new(0.5, -75, 0.5, -130)
+mainFrame.BackgroundColor3 = Color3.fromRGB(12, 18, 12); Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", mainFrame).Color = Color3.fromRGB(70, 200, 70)
+
+-- Big Pickle Button
+local sideToggle = Instance.new("TextButton", screenGui)
+sideToggle.Size = UDim2.new(0, 65, 0, 65); sideToggle.Position = UDim2.new(0, 20, 0.5, -32)
+sideToggle.BackgroundColor3 = Color3.fromRGB(15, 35, 15); sideToggle.Text = "🥒"; sideToggle.TextSize = 35
+Instance.new("UICorner", sideToggle).CornerRadius = UDim.new(1, 0); Instance.new("UIStroke", sideToggle).Color = Color3.fromRGB(70, 200, 70)
+
+-- // DRAGGING FUNCTION \\ --
+local function makeDraggable(obj)
+    local dragging, dragInput, dragStart, startPos
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging, dragStart, startPos = true, input.Position, obj.Position
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        end
+    end)
+    obj.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+makeDraggable(mainFrame); makeDraggable(sideToggle); makeDraggable(topBar)
+
+-- // BUTTON CREATION \\ --
+local function createBtn(text, pos, parent)
+    local b = Instance.new("TextButton", parent)
+    b.Size = UDim2.new(1, -16, 0, 32); b.Position = pos; b.BackgroundColor3 = Color3.fromRGB(25, 40, 25); b.Font = Enum.Font.GothamBold; b.TextSize = 10; b.TextColor3 = Color3.new(0.9, 0.9, 0.9); b.Text = text
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6); return b
+end
+
+local desyncBtn = createBtn("Desync: OFF", UDim2.new(0, 8, 0, 15), mainFrame)
+local devourBtn = createBtn("DEVOUR", UDim2.new(0, 8, 0, 52), mainFrame)
+local noAnimBtn = createBtn("No Walk: OFF", UDim2.new(0, 8, 0, 89), mainFrame)
+local speedBtn = createBtn("Speed: OFF", UDim2.new(0, 8, 0, 126), mainFrame)
+local pbBtn = createBtn("PB SPAM: OFF", UDim2.new(0, 8, 0, 163), mainFrame)
+
+local speedInput = Instance.new("TextBox", mainFrame)
+speedInput.Size = UDim2.new(1, -16, 0, 26); speedInput.Position = UDim2.new(0, 8, 0, 205); speedInput.BackgroundColor3 = Color3.fromRGB(5, 10, 5); speedInput.Text = "25"; speedInput.TextColor3 = Color3.new(1,1,1); speedInput.Font = Enum.Font.GothamBold; speedInput.TextSize = 11; Instance.new("UICorner", speedInput)
+
+-- // LOGIC HANDLERS \\ --
+sideToggle.MouseButton1Click:Connect(function() mainFrame.Visible = not mainFrame.Visible end)
+
+RunService.RenderStepped:Connect(function(dt)
+    statsLabel.Text = "PICKLE HUB | FPS: "..math.floor(1/dt).." | PING: "..math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()).."ms"
+end)
+
+-- PB Spam Logic
+local function getTarget()
+    local char = player.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local target, dist = nil, 400
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            local d = (char.HumanoidRootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+            if d < dist then dist = d; target = p.Character.HumanoidRootPart.Position end
+        end
+    end
+    return target
+end
+
+pbBtn.MouseButton1Click:Connect(function()
+    pbActive = not pbActive
+    pbBtn.Text = pbActive and "PB SPAM: ON" or "PB SPAM: OFF"
+    pbBtn.BackgroundColor3 = pbActive and Color3.fromRGB(0, 120, 200) or Color3.fromRGB(25, 40, 25)
+    if pbActive then
+        pbLoop1 = RunService.Heartbeat:Connect(function()
+            local gun = player.Backpack:FindFirstChild("Paintball Gun") or (player.Character and player.Character:FindFirstChild("Paintball Gun"))
+            if gun then gun.Parent = player.Character end
+        end)
+        pbLoop2 = RunService.Heartbeat:Connect(function()
+            local target = getTarget()
+            if target then
+                local useItem = require(ReplicatedStorage.Packages.Net):RemoteEvent("UseItem")
+                for i = 1, 8 do useItem:FireServer(target) end
+            end
+        end)
+    else
+        if pbLoop1 then pbLoop1:Disconnect() end
+        if pbLoop2 then pbLoop2:Disconnect() end
+    end
+end)
+
+desyncBtn.MouseButton1Click:Connect(function()
+    desyncActive = not desyncActive
+    desyncBtn.Text = "Desync: "..(desyncActive and "ON" or "OFF")
+    desyncBtn.BackgroundColor3 = desyncActive and Color3.fromRGB(0, 120, 50) or Color3.fromRGB(25, 40, 25)
+    for k, v in pairs(desyncActive and FFlags or defaultFFlags) do pcall(function() setfflag(k, tostring(v)) end) end
+end)
+
+devourBtn.MouseButton1Click:Connect(function()
+    local q = player.Backpack:FindFirstChild("Quantum Cloner") or player.Character:FindFirstChild("Quantum Cloner")
+    if q then
+        q.Parent = player.Character; task.wait(0.12)
+        for _, t in ipairs(player.Backpack:GetChildren()) do if t:IsA("Tool") and t.Name:lower():find("slap") then t.Parent = player.Character end end
+        task.wait(0.15); require(ReplicatedStorage.Packages.Net):RemoteEvent("UseItem"):FireServer(q); task.wait(0.1)
+        for _, t in ipairs(player.Character:GetChildren()) do if t:IsA("Tool") then t.Parent = player.Backpack end end
+    end
+end)
+
+noAnimBtn.MouseButton1Click:Connect(function()
+    noAnimActive = not noAnimActive
+    noAnimBtn.Text = "No Walk: "..(noAnimActive and "ON" or "OFF")
+    noAnimBtn.BackgroundColor3 = noAnimActive and Color3.fromRGB(0, 120, 50) or Color3.fromRGB(25, 40, 25)
+    local function setAnim(s) if player.Character and player.Character:FindFirstChild("Animate") then player.Character.Animate.Disabled = s end end
+    setAnim(noAnimActive)
+    player.CharacterAdded:Connect(function() task.wait(0.5); if noAnimActive then setAnim(true) end end)
+end)
+
+speedBtn.MouseButton1Click:Connect(function()
+    speedActive = not speedActive
+    speedBtn.Text = "Speed: "..(speedActive and "ON" or "OFF")
+    speedBtn.BackgroundColor3 = speedActive and Color3.fromRGB(0, 120, 50) or Color3.fromRGB(20, 40, 20)
+    if speedActive then
+        heartbeatConnection = RunService.Heartbeat:Connect(function()
+            local c = player.Character
+            if c and c:FindFirstChild("HumanoidRootPart") then
+                local hum = c:FindFirstChildOfClass("Humanoid")
+                if hum.MoveDirection.Magnitude > 0 then
+                    c.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(hum.MoveDirection.X * tonumber(speedInput.Text), c.HumanoidRootPart.AssemblyLinearVelocity.Y, hum.MoveDirection.Z * tonumber(speedInput.Text))
+                end
+            end
+        end)
+    elseif heartbeatConnection then heartbeatConnection:Disconnect() end
+end)
